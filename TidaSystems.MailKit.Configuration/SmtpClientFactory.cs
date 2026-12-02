@@ -1,5 +1,6 @@
-﻿using MailKit;
+using MailKit;
 using MailKit.Net.Smtp;
+using MailKit.Security;
 using System.Security.Cryptography.X509Certificates;
 using TidaSystems.MailKit.Configuration.Helpers;
 using TidaSystems.MailKit.Configuration.Settings;
@@ -46,10 +47,32 @@ public sealed class SmtpClientFactory
     /// The caller is responsible for disposing the returned client.
     /// Connection and authentication exceptions are propagated without translation.
     /// </remarks>
-    public async Task<SmtpClient> CreateSmtpClientAsync(CancellationToken ct = default)
+    public Task<SmtpClient> CreateSmtpClientAsync(CancellationToken ct = default) => CreateSmtpClientAsync(null, ct);
+
+    /// <summary>Creates an SMTP client using the named sender profile overrides, when supplied.</summary>
+    public async Task<SmtpClient> CreateSmtpClientAsync(string? profile, CancellationToken ct = default)
     {
         MailServiceSettings? settings = configuration.Current;
         SmtpSettings smtp = settings?.Smtp ?? throw new InvalidOperationException("MailKit SMTP is not configured. Add the 'MailKit:Smtp' section to appsettings.json.");
+        MailboxAddressSettings? from = null;
+        if (profile is not null)
+        {
+            if (settings!.Senders is null || !settings.Senders.TryGetValue(profile, out SenderSettings? sender) || sender?.From is null)
+            {
+                throw new KeyNotFoundException($"MailKit sender profile '{profile}' was not found or has no From address.");
+            }
+            from = sender.From;
+        }
+        SmtpSettings? smtpOverride = from?.Smtp;
+        string? host = smtpOverride?.Host ?? smtp.Host;
+        int port = smtpOverride?.Port ?? smtp.Port ?? 0;
+        SecureSocketOptions secureSocketOptions = smtpOverride?.SecureSocketOptions ?? smtp.SecureSocketOptions ?? SecureSocketOptions.Auto;
+        string? localDomain = smtpOverride?.LocalDomain ?? smtp.LocalDomain;
+        bool? requireTls = smtpOverride?.RequireTLS ?? smtp.RequireTLS;
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            throw new InvalidOperationException("The SMTP host is not configured.");
+        }
         IProtocolLogger protocolLogger = string.IsNullOrWhiteSpace(settings.ProtocolLogPath) ? new NullProtocolLogger() : new ProtocolLogger(settings.ProtocolLogPath);
         ConfiguredSmtpClient client;
         try
@@ -65,18 +88,30 @@ public sealed class SmtpClientFactory
         try
         {
             MailClientSetup.ApplySettings(client, settings, client.AddCertificate);
-            if (smtp.LocalDomain is not null)
+            if (localDomain is not null)
             {
-                client.LocalDomain = smtp.LocalDomain;
+                client.LocalDomain = localDomain;
             }
 
-            if (smtp.RequireTLS.HasValue)
+            if (requireTls.HasValue)
             {
-                client.RequireTLS = smtp.RequireTLS.Value;
+                client.RequireTLS = requireTls.Value;
             }
 
-            await client.ConnectAsync(smtp.Host!, smtp.Port, smtp.SecureSocketOptions, ct);
-            await MailClientSetup.AuthenticateAsync(client, settings, ct);
+            await client.ConnectAsync(host, port, secureSocketOptions, ct);
+            if (from is not null && (from.Username is not null || from.Password is not null))
+            {
+                if (string.IsNullOrWhiteSpace(from.Username) || from.Password is null)
+                {
+                    throw new InvalidOperationException($"MailKit sender profile '{profile}' must specify both Username and Password to override SMTP credentials.");
+                }
+                MailServiceSettings authentication = new() { Username = from.Username, Password = from.Password, AuthenticationMechanisms = settings.AuthenticationMechanisms };
+                await MailClientSetup.AuthenticateAsync(client, authentication, ct);
+            }
+            else
+            {
+                await MailClientSetup.AuthenticateAsync(client, settings, ct);
+            }
             return client;
         }
         catch

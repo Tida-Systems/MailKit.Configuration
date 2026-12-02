@@ -12,7 +12,7 @@ Developed and maintained by [TidaSystems](https://tida.website).
 
 - SMTP, POP3, and IMAP client factories
 - Username/password and OAuth 2.0 authentication
-- Named sender profiles with configurable message defaults
+- Named sender profiles with configurable message defaults and per-sender SMTP credentials/connection overrides
 - TLS, client certificates, proxies, and protocol logging
 - Automatic configuration reload
 - Built-in dependency injection support
@@ -104,22 +104,85 @@ Add a `MailKit` section to `appsettings.json`:
 }
 ```
 
-All protocol sections and sender profiles are optional. Configure only what your application needs.
+### SMTP overrides by sender profile (v1.1)
 
-### Credentials
+You can configure default SMTP credentials and connection settings under `MailKit`, and override them for a particular named sender under `MailKit:Senders:<profile>:From`. SMTP options are **inside `From:Smtp`**, while `Username` and `Password` are **directly inside `From`**. There are no duplicate credentials inside `Smtp`.
 
-Avoid storing passwords and access tokens in source control. Use environment variables, .NET User Secrets, or another secure configuration provider.
-
-For example:
-
-```powershell
-$env:MailKit__Username = "user@example.com"
-$env:MailKit__Password = "your-app-password"
+```json
+{
+  "MailKit": {
+    "Username": "default@example.com",
+    "Smtp": {
+      "Host": "smtp.example.com",
+      "Port": 587,
+      "SecureSocketOptions": "StartTls"
+    },
+    "Senders": {
+      "Info": {
+        "From": {
+          "Name": "Information",
+          "Address": "info@example.com"
+        }
+      },
+      "Support": {
+        "From": {
+          "Name": "Support",
+          "Address": "support@example.com",
+          "Username": "support@example.com",
+          "Smtp": {
+            "Host": "smtp-support.example.com",
+            "Port": 465,
+            "SecureSocketOptions": "SslOnConnect"
+          }
+        }
+      }
+    }
+  }
+}
 ```
 
-For OAuth 2.0 authentication, configure `MailKit__OAuthToken` instead of `MailKit__Password`.
+Passwords are intentionally omitted from the JSON example; inject them via environment variables or User Secrets as shown below. In this example `Info` uses global SMTP settings and credentials; `Support` uses its own host, port, security mode, username and password. Unspecified `From:Smtp` properties inherit their values from `MailKit:Smtp`. If a sender overrides authentication, **both** `From:Username` and `From:Password` must be configured; otherwise the factory reports an incomplete override. A sender with neither property uses the global credentials.
 
-Shared authentication settings apply to all configured protocols.
+**Important:** Creating a message with `CreateMessage("Support")` only selects message defaults. To use the SMTP connection and credentials of that profile, pass **the same name** to `CreateSmtpClientAsync("Support")`. Calling the no-profile overload always uses the global SMTP configuration.
+
+All protocol sections and sender profiles are optional. Configure only what your application needs.
+
+### Credentials: environment variables and .NET User Secrets
+
+Do not commit passwords or access tokens to `appsettings.json` or source control. The standard .NET configuration providers map `__` in environment variable names to `:` in configuration paths. For example, in **PowerShell**:
+
+```powershell
+# Shared default credentials (SMTP, IMAP and POP3 if configured)
+$env:MailKit__Username = "default@example.com"
+$env:MailKit__Password = "DEFAULT_APP_PASSWORD"
+
+# Credentials only for the Support sender profile
+$env:MailKit__Senders__Support__From__Username = "support@example.com"
+$env:MailKit__Senders__Support__From__Password = "SUPPORT_APP_PASSWORD"
+
+# Optional connection overrides for Support
+$env:MailKit__Senders__Support__From__Smtp__Host = "smtp-support.example.com"
+$env:MailKit__Senders__Support__From__Smtp__Port = "465"
+$env:MailKit__Senders__Support__From__Smtp__SecureSocketOptions = "SslOnConnect"
+```
+
+These values are picked up when the application uses the standard .NET configuration providers (as in the supplied samples). They override the corresponding values in `appsettings.json`. To remove variables from the current PowerShell session, use `Remove-Item Env:MailKit__Senders__Support__From__Password` (and similarly for other variables).
+
+For **.NET User Secrets** in the SendEmail sample:
+
+```powershell
+dotnet user-secrets init --project samples/SendEmail
+dotnet user-secrets set "MailKit:Username" "default@example.com" --project samples/SendEmail
+dotnet user-secrets set "MailKit:Password" "DEFAULT_APP_PASSWORD" --project samples/SendEmail
+dotnet user-secrets set "MailKit:Senders:Support:From:Username" "support@example.com" --project samples/SendEmail
+dotnet user-secrets set "MailKit:Senders:Support:From:Password" "SUPPORT_APP_PASSWORD" --project samples/SendEmail
+$env:DOTNET_ENVIRONMENT = "Development"
+dotnet run --project samples/SendEmail -- Support
+```
+
+User Secrets are intended for local development and are loaded by the .NET host in the Development environment when the project has a `UserSecretsId`. They are **not encrypted**; protect access to your developer account. For production, use environment variables or your deployment's secret manager. Avoid exposing credentials in application logs.
+
+For globally configured OAuth 2.0 authentication, use `MailKit:OAuthToken`. Sender-specific overrides in this release are **username and password**; SMTP profile overrides do not introduce a separate OAuth token.
 
 ## Sending email
 
@@ -138,7 +201,7 @@ BodyBuilder body = new()
 
 message.Body = body.ToMessageBody();
 
-await using SmtpClient client = await smtpFactory.CreateSmtpClientAsync(ct);
+await using SmtpClient client = await smtpFactory.CreateSmtpClientAsync("Info", ct);
 await client.SendAsync(message, ct);
 await client.DisconnectAsync(true, ct);
 ```
@@ -156,7 +219,7 @@ MimeMessage infoMessage = messageFactory.CreateMessage("Info");
 MimeMessage billingMessage = messageFactory.CreateMessage("Billing");
 ```
 
-Each call creates a separate `MimeMessage` instance.
+Each call creates a separate `MimeMessage` instance. For matching SMTP transport credentials and connection settings, call `CreateSmtpClientAsync("Info")` or `CreateSmtpClientAsync("Billing")` respectively. The parameterless overload selects the global SMTP configuration.
 
 Sender profiles are optional, and you can also construct `MimeMessage` instances directly using MimeKit.
 

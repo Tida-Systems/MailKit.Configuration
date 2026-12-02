@@ -1,4 +1,4 @@
-﻿namespace TidaSystems.MailKit.Configuration.Settings;
+namespace TidaSystems.MailKit.Configuration.Settings;
 
 /// <summary>
 /// Defines a mailbox address with an optional display name.
@@ -14,4 +14,13 @@ public sealed class MailboxAddressSettings
     /// Gets or sets the email address.
     /// </summary>
     public string? Address { get; set; }
+
+    /// <summary>SMTP authentication username override when used as a sender profile From address.</summary>
+    public string? Username { get; set; }
+
+    /// <summary>SMTP authentication password override when used as a sender profile From address.</summary>
+    public string? Password { get; set; }
+
+    /// <summary>SMTP connection overrides when used as a sender profile From address.</summary>
+    public SmtpSettings? Smtp { get; set; }
 }

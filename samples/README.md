@@ -10,7 +10,7 @@ All samples use the library's public factories, reference the library directly t
 
 | Sample                         | Description                                                                  |
 | ------------------------------ | ---------------------------------------------------------------------------- |
-| [SendEmail](SendEmail)         | Send an email with HTML and plain-text content using a named sender profile. |
+| [SendEmail](SendEmail)         | Send an email as `Info` or `Support` with per-profile SMTP credentials and connection overrides. |
 | [ReadPop3](ReadPop3)           | Retrieve the latest 10 messages from a POP3 mailbox.                         |
 | [ReadImapInbox](ReadImapInbox) | Read the latest 10 messages from an IMAP Inbox in read-only mode.            |
 
@@ -31,7 +31,34 @@ For OAuth 2.0 authentication, set `MailKit__OAuthToken` instead of the password.
 
 Environment variables override values from `appsettings.json` when using the standard .NET configuration providers in the samples.
 
-For the SMTP example, also update the `MailKit:Senders:Info` profile in `SendEmail/appsettings.json` with your sender address.
+The SMTP example defines `Info` and `Support` profiles in `SendEmail/appsettings.json`. It uses `Info` by default, or accepts the profile name as its first command-line argument:
+
+```powershell
+dotnet run --project samples/SendEmail -- Info
+dotnet run --project samples/SendEmail -- Support
+```
+
+The sample passes the selected profile to **both** `MimeMessageFactory.CreateMessage(profile)` and `SmtpClientFactory.CreateSmtpClientAsync(profile)`.
+
+Set per-profile credentials without saving them in `appsettings.json`:
+
+```powershell
+$env:MailKit__Username = "default@example.com"
+$env:MailKit__Password = "DEFAULT_APP_PASSWORD"
+$env:MailKit__Senders__Support__From__Username = "support@example.com"
+$env:MailKit__Senders__Support__From__Password = "SUPPORT_APP_PASSWORD"
+```
+
+For local development with User Secrets, run:
+
+```powershell
+dotnet user-secrets init --project samples/SendEmail
+dotnet user-secrets set "MailKit:Senders:Support:From:Username" "support@example.com" --project samples/SendEmail
+dotnet user-secrets set "MailKit:Senders:Support:From:Password" "SUPPORT_APP_PASSWORD" --project samples/SendEmail
+$env:DOTNET_ENVIRONMENT = "Development"
+```
+
+You can also override the sender's SMTP server with `MailKit__Senders__Support__From__Smtp__Host`, `__Port`, and `__SecureSocketOptions`. Omitted sender SMTP properties inherit the global `MailKit:Smtp` values. User Secrets are for development only; never commit live passwords to Git. See the [main README](../README.md#credentials-environment-variables-and-net-user-secrets) for details.
 
 ## Running the Samples
 

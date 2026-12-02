@@ -21,7 +21,7 @@
 
 	<PropertyGroup>
 		<PackageId>TidaSystems.MailKit.Configuration</PackageId>
-		<Version>1.0.0</Version>
+		<Version>1.1.0</Version>
 		<Title>TidaSystems MailKit Configuration</Title>
 		<Authors>Tida Systems</Authors>
 		<Company>Tida Systems</Company>
