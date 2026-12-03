@@ -1,11 +1,12 @@
-﻿using MailKit.Security;
+﻿
+using MailKit.Security;
 
 namespace TidaSystems.MailKit.Configuration.Settings;
 
 /// <summary>
 /// Defines IMAP-specific connection settings.
 /// </summary>
-public sealed class ImapSettings
+public sealed class InboxSettings
 {
     /// <summary>
     /// Gets or sets the IMAP server hostname.
@@ -15,13 +16,10 @@ public sealed class ImapSettings
     /// <summary>
     /// Gets or sets the IMAP server port.
     /// </summary>
-    /// <remarks>
-    /// Zero allows MailKit to select the default port.
-    /// </remarks>
-    public int Port { get; set; }
+    public int? Port { get; set; }
 
     /// <summary>
     /// Gets or sets the security options used when connecting.
     /// </summary>
-    public SecureSocketOptions SecureSocketOptions { get; set; } = SecureSocketOptions.Auto;
+    public SecureSocketOptions? SecureSocketOptions { get; set; }
 }

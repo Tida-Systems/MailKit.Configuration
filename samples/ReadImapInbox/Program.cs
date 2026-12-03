@@ -1,6 +1,9 @@
-using MailKit;
+
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using MailKit;
+using MailKit.Net.Imap;
+using MimeKit;
 using TidaSystems.MailKit.Configuration;
 
 HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
@@ -8,31 +11,28 @@ HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicati
     Args = args,
     ContentRootPath = AppContext.BaseDirectory
 });
-builder.Services.AddMailKit();
+builder.Services.AddMailKitTida();
 
 using IHost host = builder.Build();
-ImapClientFactory clientFactory = host.Services.GetRequiredService<ImapClientFactory>();
+MailTidaFactory mailFactory = host.Services.GetRequiredService<MailTidaFactory>();
 
-using MailKit.Net.Imap.ImapClient client = await clientFactory.CreateImapClientAsync();
+await using ImapClient client = await mailFactory.CreateImapClientAsync();
 IMailFolder inbox = client.Inbox;
 await inbox.OpenAsync(FolderAccess.ReadOnly);
 
-int firstMessage = Math.Max(0, inbox.Count - 10);
-if (firstMessage < inbox.Count)
+Console.WriteLine("Connected to IMAP.");
+Console.WriteLine($"Messages: {inbox.Count}");
+Console.WriteLine();
+
+for (int index = 0; index < inbox.Count; index++)
 {
-    IList<IMessageSummary> messages = await inbox.FetchAsync(
-        firstMessage,
-        inbox.Count - 1,
-        MessageSummaryItems.Envelope | MessageSummaryItems.Flags);
-
-    Console.OutputEncoding = System.Text.Encoding.UTF8;
-
-    foreach (IMessageSummary message in messages)
-    {
-        Envelope? envelope = message.Envelope;
-        string unread = message.Flags.HasValue && !message.Flags.Value.HasFlag(MessageFlags.Seen) ? " [non letto]" : string.Empty;
-        Console.WriteLine($"{message.Index + 1}: {envelope?.Date?.LocalDateTime:g} | {envelope?.From} | {envelope?.Subject}{unread}");
-    }
+    MimeMessage message = await inbox.GetMessageAsync(index);
+    Console.WriteLine($"From: {message.From}");
+    Console.WriteLine($"Subject: {message.Subject}");
+    Console.WriteLine($"Date: {message.Date}");
+    Console.WriteLine(new string('-', 60));
 }
 
 await client.DisconnectAsync(true);
+
+Console.WriteLine("IMAP session completed.");

@@ -1,5 +1,7 @@
+
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using MailKit.Net.Pop3;
 using MimeKit;
 using TidaSystems.MailKit.Configuration;
 
@@ -8,20 +10,26 @@ HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicati
     Args = args,
     ContentRootPath = AppContext.BaseDirectory
 });
-builder.Services.AddMailKit();
+builder.Services.AddMailKitTida();
 
 using IHost host = builder.Build();
-Pop3ClientFactory clientFactory = host.Services.GetRequiredService<Pop3ClientFactory>();
+MailTidaFactory mailFactory = host.Services.GetRequiredService<MailTidaFactory>();
 
-using MailKit.Net.Pop3.Pop3Client client = await clientFactory.CreatePop3ClientAsync();
-int firstMessage = Math.Max(0, client.Count - 10);
+await using Pop3Client client = await mailFactory.CreatePop3ClientAsync();
 
-Console.OutputEncoding = System.Text.Encoding.UTF8;
+Console.WriteLine($"Connected to POP3.");
+Console.WriteLine($"Messages: {client.Count}");
+Console.WriteLine();
 
-for (int index = firstMessage; index < client.Count; index++)
+for (int index = 0; index < client.Count; index++)
 {
     MimeMessage message = await client.GetMessageAsync(index);
-    Console.WriteLine($"{index + 1}: {message.Date.LocalDateTime:g} | {message.From} | {message.Subject}");
+    Console.WriteLine($"From: {message.From}");
+    Console.WriteLine($"Subject: {message.Subject}");
+    Console.WriteLine($"Date: {message.Date}");
+    Console.WriteLine(new string('-', 60));
 }
 
 await client.DisconnectAsync(true);
+
+Console.WriteLine("POP3 session completed.");

@@ -4,15 +4,15 @@ These sample applications demonstrate how to use **TidaSystems.MailKit.Configura
 
 The library supports **.NET 8 through .NET 11**, while these sample applications target **.NET 10**.
 
-All samples use the library's public factories, reference the library directly through `ProjectReference`, and are configured for Native AOT publishing.
+All samples use the library's public `MailTidaFactory`, reference the library directly through `ProjectReference`, and are configured for Native AOT publishing.
 
 ## Available Samples
 
-| Sample                         | Description                                                                  |
-| ------------------------------ | ---------------------------------------------------------------------------- |
-| [SendEmail](SendEmail)         | Send an email as `Info` or `Support` with per-profile SMTP credentials and connection overrides. |
-| [ReadPop3](ReadPop3)           | Retrieve the latest 10 messages from a POP3 mailbox.                         |
-| [ReadImapInbox](ReadImapInbox) | Read the latest 10 messages from an IMAP Inbox in read-only mode.            |
+| Sample                         | Description                                                                                                    |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| [SendEmail](SendEmail)         | Send emails using named accounts (`Info` or `Support`) with inherited configuration and per-account overrides. |
+| [ReadPop3](ReadPop3)           | Connect to a POP3 mailbox and retrieve its messages.                                                           |
+| [ReadImapInbox](ReadImapInbox) | Connect to an IMAP mailbox and read messages from the Inbox in read-only mode.                                 |
 
 ## Configuration
 
@@ -29,36 +29,51 @@ $env:MailKit__Password = "your-app-password"
 
 For OAuth 2.0 authentication, set `MailKit__OAuthToken` instead of the password.
 
-Environment variables override values from `appsettings.json` when using the standard .NET configuration providers in the samples.
+Environment variables override values from `appsettings.json` when using the standard .NET configuration providers.
 
-The SMTP example defines `Info` and `Support` profiles in `SendEmail/appsettings.json`. It uses `Info` by default, or accepts the profile name as its first command-line argument:
+### SendEmail
+
+The SMTP example defines two named accounts, `Info` and `Support`, in `SendEmail/appsettings.json`.
+
+It uses `Info` by default, or accepts the account name as its first command-line argument:
 
 ```powershell
+dotnet run --project samples/SendEmail
 dotnet run --project samples/SendEmail -- Info
 dotnet run --project samples/SendEmail -- Support
 ```
 
-The sample passes the selected profile to **both** `MimeMessageFactory.CreateMessage(profile)` and `SmtpClientFactory.CreateSmtpClientAsync(profile)`.
+The selected account is passed to both `MailTidaFactory.CreateMessage(account)` and `MailTidaFactory.CreateSmtpClientAsync(account)`.
 
-Set per-profile credentials without saving them in `appsettings.json`:
+Set account-specific credentials without saving them in `appsettings.json`:
 
 ```powershell
 $env:MailKit__Username = "default@example.com"
 $env:MailKit__Password = "DEFAULT_APP_PASSWORD"
-$env:MailKit__Senders__Support__From__Username = "support@example.com"
-$env:MailKit__Senders__Support__From__Password = "SUPPORT_APP_PASSWORD"
+$env:MailKit__Accounts__Support__Username = "support@example.com"
+$env:MailKit__Accounts__Support__Password = "SUPPORT_APP_PASSWORD"
 ```
 
-For local development with User Secrets, run:
+You can also override the SMTP server for Support:
 
 ```powershell
-dotnet user-secrets init --project samples/SendEmail
-dotnet user-secrets set "MailKit:Senders:Support:From:Username" "support@example.com" --project samples/SendEmail
-dotnet user-secrets set "MailKit:Senders:Support:From:Password" "SUPPORT_APP_PASSWORD" --project samples/SendEmail
-$env:DOTNET_ENVIRONMENT = "Development"
+$env:MailKit__Accounts__Support__Smtp__Host = "smtp-support.example.com"
+$env:MailKit__Accounts__Support__Smtp__Port = "465"
+$env:MailKit__Accounts__Support__Smtp__SecureSocketOptions = "SslOnConnect"
 ```
 
-You can also override the sender's SMTP server with `MailKit__Senders__Support__From__Smtp__Host`, `__Port`, and `__SecureSocketOptions`. Omitted sender SMTP properties inherit the global `MailKit:Smtp` values. User Secrets are for development only; never commit live passwords to Git. See the [main README](../README.md#credentials-environment-variables-and-net-user-secrets) for details.
+Unspecified account properties inherit their corresponding global values.
+
+### ReadPop3 and ReadImapInbox
+
+Both examples use the global default configuration without defining named accounts.
+
+Set the appropriate server settings in their respective `appsettings.json` files:
+
+- `ReadPop3/appsettings.json`: `MailKit:Pop3`
+- `ReadImapInbox/appsettings.json`: `MailKit:Imap`
+
+Global credentials can be supplied using the same environment variables shown above.
 
 ## Running the Samples
 
@@ -70,9 +85,11 @@ dotnet run --project samples/ReadPop3
 dotnet run --project samples/ReadImapInbox
 ```
 
-The **SendEmail** sample uses `MimeMessageFactory` to initialize a message from the `Info` sender profile and MimeKit's `BodyBuilder` to create HTML and plain-text content.
+The **SendEmail** sample uses `MailTidaFactory` to create a MIME message and an SMTP client. MimeKit's `BodyBuilder` is used to create HTML and plain-text content.
 
-The **ReadPop3** and **ReadImapInbox** samples retrieve up to 10 messages. IMAP opens the Inbox in read-only mode.
+The **ReadPop3** sample connects to a POP3 mailbox and retrieves its messages.
+
+The **ReadImapInbox** sample connects to an IMAP mailbox and retrieves messages from the Inbox in read-only mode.
 
 ## Build and Native AOT
 
@@ -97,5 +114,7 @@ Replace `win-x64` with the runtime identifier appropriate for your target platfo
 For installation instructions, configuration options, and general usage, see the [main README](../README.md).
 
 For complete configuration references, advanced examples, and troubleshooting, visit the [TidaSystems MailKit.Configuration documentation](https://tida.website/documentation/mailkit-configuration).
+
+For information about SMTP, POP3, IMAP, and MIME message handling, see the official [MailKit documentation](https://github.com/jstedfast/MailKit).
 
 Developed by [TidaSystems](https://tida.website).

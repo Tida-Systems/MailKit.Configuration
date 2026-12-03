@@ -2,7 +2,7 @@
 
 Configuration-driven factories for [MailKit](https://github.com/jstedfast/MailKit) SMTP, POP3, and IMAP clients, supporting .NET 8 through .NET 11.
 
-Simplify email integration using standard .NET configuration and dependency injection. Create connected and authenticated MailKit clients, manage named sender profiles, and build MIME messages without repeating connection and configuration code.
+Simplify email integration using standard .NET configuration and dependency injection. Create connected and authenticated MailKit clients, manage named accounts with inherited configuration, and build MIME messages without repeating connection and configuration code.
 
 **Full documentation:** [TidaSystems MailKit.Configuration Documentation](https://tida.website/documentation/mailkit-configuration)
 
@@ -12,7 +12,8 @@ Developed and maintained by [TidaSystems](https://tida.website).
 
 - SMTP, POP3, and IMAP client factories
 - Username/password and OAuth 2.0 authentication
-- Named sender profiles with configurable message defaults and per-sender SMTP credentials/connection overrides
+- Named accounts with optional configuration overrides
+- Shared default configuration with per-account overrides
 - TLS, client certificates, proxies, and protocol logging
 - Automatic configuration reload
 - Built-in dependency injection support
@@ -23,9 +24,13 @@ Developed and maintained by [TidaSystems](https://tida.website).
 - .NET 8 or later
 - An SMTP, POP3, or IMAP server, depending on the protocols used
 
-## Installation
+## Dependencies
 
-Install the package from NuGet:
+MailKit is the underlying library used for SMTP, POP3, IMAP, and MIME message handling.
+
+For information about using MailKit clients and their features, refer to the official [MailKit documentation](https://github.com/jstedfast/MailKit).
+
+## Installation
 
 ```bash
 dotnet add package TidaSystems.MailKit.Configuration
@@ -38,26 +43,71 @@ Register the services in `Program.cs`:
 ```csharp
 using TidaSystems.MailKit.Configuration;
 
-builder.Services.AddMailKit();
+builder.Services.AddMailKitTida();
 ```
 
-This registers the following services for dependency injection:
+This registers:
 
-- `SmtpClientFactory`
-- `Pop3ClientFactory`
-- `ImapClientFactory`
-- `MimeMessageFactory`
+- `MailTidaConfiguration`
+- `MailTidaFactory`
+
+Both services are registered as singletons.
+
+`MailTidaFactory` provides methods for creating SMTP, POP3, and IMAP clients, as well as MIME messages.
 
 Each client factory creates a new connected client and authenticates it when credentials are configured. The caller is responsible for disposing the client.
 
 ## Configuration
 
-Add a `MailKit` section to `appsettings.json`:
+Add a `MailKit` section to `appsettings.json`.
+
+**The entire configuration is optional**, including the global default settings and the `Accounts` section.
+
+You can use the library with only the global configuration, without defining any named accounts.
+
+All configuration properties are optional overrides, not mandatory declarations. However, when a protocol is configured or used, all settings required for that operation must be provided either globally or by the selected account.
+
+### Default configuration
+
+All factory methods accept an optional account name.
+
+When no account name is supplied, the global `MailKit` configuration is used.
+
+For example:
+
+```csharp
+MimeMessage message = mailFactory.CreateMessage();
+
+await using SmtpClient client = await mailFactory.CreateSmtpClientAsync(ct: ct);
+```
+
+Both operations use the global default configuration.
+
+This behavior remains unchanged even when named accounts are defined. Omitting the account name always selects the global configuration.
+
+### Named accounts are optional
+
+The `Accounts` section is completely optional.
+
+You can start with a single global configuration and introduce named accounts whenever needed.
+
+Named accounts inherit the global configuration and can override individual properties.
+
+When an account property is specified, it replaces the corresponding global value. When omitted, the account inherits the global value.
+
+The same rule applies to nested settings, including SMTP, IMAP, POP3, proxy, and other configuration objects.
+
+If a property is not specified either globally or in the named account, it remains unconfigured.
+
+You only need to configure the protocols and settings your application actually uses.
+
+### Example
 
 ```json
 {
   "MailKit": {
-    "Username": "user@example.com",
+    "Username": "default@example.com",
+    "Password": "DEFAULT_APP_PASSWORD",
     "Timeout": 30000,
     "CheckCertificateRevocation": true,
     "Smtp": {
@@ -65,75 +115,92 @@ Add a `MailKit` section to `appsettings.json`:
       "Port": 587,
       "SecureSocketOptions": "StartTls"
     },
-    "Pop3": {
-      "Host": "pop.example.com",
-      "Port": 995,
-      "SecureSocketOptions": "SslOnConnect"
-    },
-    "Imap": {
-      "Host": "imap.example.com",
-      "Port": 993,
-      "SecureSocketOptions": "SslOnConnect"
-    },
-    "Senders": {
-      "Info": {
-        "From": {
-          "Name": "Example Info",
-          "Address": "info@example.com"
-        },
-        "ReplyTo": [
-          {
-            "Name": "Support",
-            "Address": "support@example.com"
-          }
-        ],
-        "Bcc": [
-          {
-            "Address": "archive@example.com"
-          }
-        ]
-      },
+    "Accounts": {
+      "Info": {},
+      "Support": {},
       "Billing": {
-        "From": {
-          "Name": "Billing Department",
-          "Address": "billing@example.com"
-        }
+        "Alias": "billing@example.com",
+        "Name": "Billing Department"
       }
     }
   }
 }
 ```
 
-### SMTP overrides by sender profile (v1.1)
+In this example:
 
-You can configure default SMTP credentials and connection settings under `MailKit`, and override them for a particular named sender under `MailKit:Senders:<profile>:From`. SMTP options are **inside `From:Smtp`**, while `Username` and `Password` are **directly inside `From`**. There are no duplicate credentials inside `Smtp`.
+- `Info` inherits all global settings.
+- `Support` inherits all global settings.
+- `Billing` inherits all global settings but overrides the sender identity.
+
+An empty account such as `"Info": {}` is completely valid. It inherits all global settings without overriding anything.
+
+### Separate application logic from email organization
+
+One of the main advantages of named accounts is that your application code does not need to know how your email infrastructure is organized.
+
+You can define named accounts from the beginning, even if they initially use exactly the same configuration.
+
+For example:
 
 ```json
 {
   "MailKit": {
-    "Username": "default@example.com",
     "Smtp": {
       "Host": "smtp.example.com",
       "Port": 587,
       "SecureSocketOptions": "StartTls"
     },
-    "Senders": {
+    "Username": "default@example.com",
+    "Password": "DEFAULT_PASSWORD",
+    "Accounts": {
+      "Info": {},
+      "Support": {},
+      "Billing": {}
+    }
+  }
+}
+```
+
+Your application can already use these accounts:
+
+```csharp
+MimeMessage message = mailFactory.CreateMessage("Support");
+await using SmtpClient client = await mailFactory.CreateSmtpClientAsync("Support", ct);
+```
+
+Initially, all accounts use the same SMTP server and credentials.
+
+Later, if your organization decides to use separate email addresses, mailboxes, credentials, or SMTP servers, simply update the configuration:
+
+```json
+{
+  "MailKit": {
+    "Smtp": {
+      "Host": "smtp.example.com",
+      "Port": 587,
+      "SecureSocketOptions": "StartTls"
+    },
+    "Username": "default@example.com",
+    "Password": "DEFAULT_PASSWORD",
+    "Accounts": {
       "Info": {
-        "From": {
-          "Name": "Information",
-          "Address": "info@example.com"
-        }
+        "Alias": "info@example.com"
       },
       "Support": {
-        "From": {
-          "Name": "Support",
-          "Address": "support@example.com",
-          "Username": "support@example.com",
-          "Smtp": {
-            "Host": "smtp-support.example.com",
-            "Port": 465,
-            "SecureSocketOptions": "SslOnConnect"
-          }
+        "Alias": "support@example.com",
+        "Username": "support@example.com",
+        "Password": "SUPPORT_PASSWORD",
+        "Smtp": {
+          "Host": "smtp-support.example.com"
+        }
+      },
+      "Billing": {
+        "Alias": "billing@example.com",
+        "Username": "billing@example.com",
+        "Password": "BILLING_PASSWORD",
+        "Smtp": {
+          "Host": "smtp-billing.example.com"
         }
       }
     }
@@ -141,168 +208,135 @@ You can configure default SMTP credentials and connection settings under `MailKi
 }
 ```
 
-Passwords are intentionally omitted from the JSON example; inject them via environment variables or User Secrets as shown below. In this example `Info` uses global SMTP settings and credentials; `Support` uses its own host, port, security mode, username and password. Unspecified `From:Smtp` properties inherit their values from `MailKit:Smtp`. If a sender overrides authentication, **both** `From:Username` and `From:Password` must be configured; otherwise the factory reports an incomplete override. A sender with neither property uses the global credentials.
+**No application code changes are required.**
 
-**Important:** Creating a message with `CreateMessage("Support")` only selects message defaults. To use the SMTP connection and credentials of that profile, pass **the same name** to `CreateSmtpClientAsync("Support")`. Calling the no-profile overload always uses the global SMTP configuration.
+The application continues using the same account names. The configuration determines which email addresses, credentials, and servers are used.
 
-All protocol sections and sender profiles are optional. Configure only what your application needs.
+This makes it possible to start with a single shared mailbox and progressively split email responsibilities across multiple accounts without modifying or redeploying application code.
 
-### Credentials: environment variables and .NET User Secrets
+### Global configuration without named accounts
 
-Do not commit passwords or access tokens to `appsettings.json` or source control. The standard .NET configuration providers map `__` in environment variable names to `:` in configuration paths. For example, in **PowerShell**:
+The global configuration can also be used directly, without defining any named accounts or an `Accounts` section.
+
+```json
+{
+  "MailKit": {
+    "Username": "user@example.com",
+    "Password": "APP_PASSWORD",
+    "Smtp": {
+      "Host": "smtp.example.com",
+      "Port": 587,
+      "SecureSocketOptions": "StartTls"
+    }
+  }
+}
+```
+
+If no named accounts are configured, the global configuration is validated during application startup.
+
+When named accounts exist, each account is validated after merging its settings with the global defaults. The global configuration itself is not required to be independently valid.
+
+If the global configuration is used directly, missing or incomplete settings are reported when the corresponding operation is requested.
+
+### Credentials and secrets
+
+Do not commit passwords or access tokens to `appsettings.json` or source control.
+
+Use environment variables, .NET User Secrets, or your deployment's secret manager.
+
+For example, in PowerShell:
 
 ```powershell
-# Shared default credentials (SMTP, IMAP and POP3 if configured)
 $env:MailKit__Username = "default@example.com"
 $env:MailKit__Password = "DEFAULT_APP_PASSWORD"
 
-# Credentials only for the Support sender profile
-$env:MailKit__Senders__Support__From__Username = "support@example.com"
-$env:MailKit__Senders__Support__From__Password = "SUPPORT_APP_PASSWORD"
-
-# Optional connection overrides for Support
-$env:MailKit__Senders__Support__From__Smtp__Host = "smtp-support.example.com"
-$env:MailKit__Senders__Support__From__Smtp__Port = "465"
-$env:MailKit__Senders__Support__From__Smtp__SecureSocketOptions = "SslOnConnect"
+$env:MailKit__Accounts__Support__Username = "support@example.com"
+$env:MailKit__Accounts__Support__Password = "SUPPORT_APP_PASSWORD"
 ```
 
-These values are picked up when the application uses the standard .NET configuration providers (as in the supplied samples). They override the corresponding values in `appsettings.json`. To remove variables from the current PowerShell session, use `Remove-Item Env:MailKit__Senders__Support__From__Password` (and similarly for other variables).
+The standard .NET configuration providers map `__` in environment variable names to `:` in configuration paths.
 
-For **.NET User Secrets** in the SendEmail sample:
+For .NET User Secrets:
 
 ```powershell
-dotnet user-secrets init --project samples/SendEmail
-dotnet user-secrets set "MailKit:Username" "default@example.com" --project samples/SendEmail
-dotnet user-secrets set "MailKit:Password" "DEFAULT_APP_PASSWORD" --project samples/SendEmail
-dotnet user-secrets set "MailKit:Senders:Support:From:Username" "support@example.com" --project samples/SendEmail
-dotnet user-secrets set "MailKit:Senders:Support:From:Password" "SUPPORT_APP_PASSWORD" --project samples/SendEmail
-$env:DOTNET_ENVIRONMENT = "Development"
-dotnet run --project samples/SendEmail -- Support
+dotnet user-secrets init
+dotnet user-secrets set "MailKit:Username" "default@example.com"
+dotnet user-secrets set "MailKit:Password" "DEFAULT_APP_PASSWORD"
+dotnet user-secrets set "MailKit:Accounts:Support:Username" "support@example.com"
+dotnet user-secrets set "MailKit:Accounts:Support:Password" "SUPPORT_APP_PASSWORD"
 ```
 
-User Secrets are intended for local development and are loaded by the .NET host in the Development environment when the project has a `UserSecretsId`. They are **not encrypted**; protect access to your developer account. For production, use environment variables or your deployment's secret manager. Avoid exposing credentials in application logs.
+User Secrets are intended for local development and are not encrypted. For production, use environment variables or a secure secret manager.
 
-For globally configured OAuth 2.0 authentication, use `MailKit:OAuthToken`. Sender-specific overrides in this release are **username and password**; SMTP profile overrides do not introduce a separate OAuth token.
+### OAuth 2.0 authentication
+
+OAuth 2.0 is supported through `OAuthToken` and `Username`.
+
+```json
+{
+  "MailKit": {
+    "Username": "user@example.com",
+    "OAuthToken": "ACCESS_TOKEN",
+    "Smtp": {
+      "Host": "smtp.example.com",
+      "Port": 587,
+      "SecureSocketOptions": "StartTls"
+    }
+  }
+}
+```
+
+The factory uses `OAUTHBEARER` or `XOAUTH2`, depending on the mechanisms supported by the server.
+
+OAuth tokens can also be overridden by individual accounts.
 
 ## Sending email
 
-Use `MimeMessageFactory` to create a message from a named sender profile:
+Inject `MailTidaFactory` into your service:
 
 ```csharp
-MimeMessage message = messageFactory.CreateMessage("Info");
-message.To.Add(MailboxAddress.Parse("recipient@example.com"));
-message.Subject = "Hello!";
+using MailKit.Net.Smtp;
+using MimeKit;
+using TidaSystems.MailKit.Configuration;
 
-BodyBuilder body = new()
+public class EmailService(MailTidaFactory mailFactory)
 {
-    TextBody = "Hello from TidaSystems!",
-    HtmlBody = "<h1>Hello!</h1><p>Welcome to TidaSystems.</p>"
-};
-
-message.Body = body.ToMessageBody();
-
-await using SmtpClient client = await smtpFactory.CreateSmtpClientAsync("Info", ct);
-await client.SendAsync(message, ct);
-await client.DisconnectAsync(true, ct);
-```
-
-The `"Info"` profile automatically applies its configured defaults, such as `From`, `Sender`, `ReplyTo`, `To`, `Cc`, `Bcc`, `Subject`, `Importance`, `Priority`, and `XPriority`.
-
-You can modify any of these properties on the returned `MimeMessage` before sending.
-
-### Named sender profiles
-
-Define as many sender profiles as needed:
-
-```csharp
-MimeMessage infoMessage = messageFactory.CreateMessage("Info");
-MimeMessage billingMessage = messageFactory.CreateMessage("Billing");
-```
-
-Each call creates a separate `MimeMessage` instance. For matching SMTP transport credentials and connection settings, call `CreateSmtpClientAsync("Info")` or `CreateSmtpClientAsync("Billing")` respectively. The parameterless overload selects the global SMTP configuration.
-
-Sender profiles are optional, and you can also construct `MimeMessage` instances directly using MimeKit.
-
-## Reading email with POP3
-
-```csharp
-await using Pop3Client client = await pop3Factory.CreatePop3ClientAsync(ct);
-
-for (int index = 0; index < client.Count; index++)
-{
-    MimeMessage message = await client.GetMessageAsync(index, ct);
-    Console.WriteLine($"{message.From}: {message.Subject}");
-}
-
-await client.DisconnectAsync(true, ct);
-```
-
-## Reading email with IMAP
-
-```csharp
-await using ImapClient client = await imapFactory.CreateImapClientAsync(ct);
-
-IMailFolder inbox = client.Inbox;
-await inbox.OpenAsync(FolderAccess.ReadOnly, ct);
-
-if (inbox.Count > 0)
-{
-    IList<IMessageSummary> messages = await inbox.FetchAsync(0, inbox.Count - 1, MessageSummaryItems.Envelope | MessageSummaryItems.Flags, ct);
-    foreach (IMessageSummary message in messages)
+    public async Task SendAsync(CancellationToken ct)
     {
-        Console.WriteLine(message.Envelope?.Subject);
+        MimeMessage message = mailFactory.CreateMessage("Info");
+        message.To.Add(MailboxAddress.Parse("recipient@example.com"));
+        message.Subject = "Hello!";
+
+        BodyBuilder body = new()
+        {
+            TextBody = "Hello from TidaSystems!",
+            HtmlBody = "<h1>Hello!</h1><p>Welcome to TidaSystems.</p>"
+        };
+
+        message.Body = body.ToMessageBody();
+
+        await using SmtpClient client = await mailFactory.CreateSmtpClientAsync("Info", ct);
+        await client.SendAsync(message, ct);
+        await client.DisconnectAsync(true, ct);
     }
 }
-
-await client.DisconnectAsync(true, ct);
 ```
 
-## Optional configuration
+The account name passed to `CreateMessage` and `CreateSmtpClientAsync` selects the same named account.
 
-The `MailKit` section also supports the following shared settings:
+If no account name is supplied, the global configuration is used.
 
-| Setting                    | Description                                     |
-| -------------------------- | ----------------------------------------------- |
-| `AuthenticationMechanisms` | Restrict authentication mechanisms              |
-| `LocalEndPoint`            | Specify a local IP address and port             |
-| `SslProtocols`             | Configure allowed TLS protocols                 |
-| `SslCipherSuitesPolicy`    | Configure permitted TLS cipher suites           |
-| `ClientCertificates`       | Configure client certificate files              |
-| `ProxyClient`              | Configure HTTP, HTTPS, SOCKS, or system proxies |
-| `ProtocolLogPath`          | Enable MailKit protocol logging                 |
+### Message defaults
 
-The SMTP section additionally supports `LocalDomain` and `RequireTLS`.
+`CreateMessage()` applies the configured message defaults:
 
-TLS cipher suite policies are not applied on Windows or Android because of platform limitations.
+- `Alias` and `Name` for the sender identity
+- `ReplyTo`
+- `To`
+- `Cc`
+- `Bcc`
+- `Importance`
+- `Priority`
+- `XPriority`
 
-**Security:** Protocol logs may contain sensitive information, including message content. Protect log files and avoid committing them to source control.
-
-## Configuration reload
-
-Configuration changes are automatically detected when the underlying .NET configuration provider supports reload notifications.
-
-Newly created clients and messages use the updated settings. Existing client connections are not modified.
-
-If configuration binding fails during a reload, the previous successfully loaded settings are preserved.
-
-## Native AOT
-
-The library is designed for Native AOT and uses the .NET configuration binding source generator.
-
-It can be used in applications published with Native AOT, subject to the application's other dependencies and platform requirements.
-
-## Samples
-
-Complete usage examples are available in the [samples](samples/README.md) directory:
-
-- [SendEmail](samples/SendEmail) — Send HTML and plain-text email using a sender profile.
-- [ReadPop3](samples/ReadPop3) — Retrieve messages from a POP3 mailbox.
-- [ReadImapInbox](samples/ReadImapInbox) — Read IMAP Inbox messages.
-
-## Dependencies
-
-Built on [MailKit](https://github.com/jstedfast/MailKit) and [MimeKit](https://github.com/jstedfast/MimeKit), using standard Microsoft.Extensions configuration and dependency injection.
-
-## License
-
-This project is licensed under the [MIT License](https://github.com/Tida-System/MailKit.Configuration/blob/main/LICENSE).
+`Alias` is optional. When configured, it is used as the sender email address. `
