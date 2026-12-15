@@ -182,6 +182,11 @@ public sealed class MailTidaFactory
                 throw new InvalidConfigurationException($"MailKit account '{GetAccountName(account)}': Alias must contain a valid email address.");
             }
         }
+        else if (!string.IsNullOrWhiteSpace(settings.Username) && MailboxAddress.TryParse(new ParserOptions { AllowAddressesWithoutDomain = false }, settings.Username, out MailboxAddress? sender))
+        {
+            message.From.Add(new MailboxAddress(settings.Name ?? string.Empty, sender.Address));
+        }
+
         AddAddresses(message.ReplyTo, settings.ReplyTo, account, "ReplyTo");
         AddAddresses(message.To, settings.To, account, "To");
         AddAddresses(message.Cc, settings.Cc, account, "Cc");

@@ -21,16 +21,16 @@
 
 	<PropertyGroup>
 		<PackageId>TidaSystems.MailKit.Configuration</PackageId>
-		<Version>5.0.0</Version>
+		<Version>5.1.0</Version>
 		<Title>TidaSystems MailKit Configuration</Title>
 		<Authors>Tida Systems</Authors>
 		<Company>Tida Systems</Company>
-		<Description>Configuration-driven MailKit factories for SMTP, POP3, and IMAP with dependency injection, named sender profiles, automatic reload, and Native AOT compatibility.</Description>
+		<Description>Configuration-driven MailKit factories for SMTP, POP3, and IMAP with dependency injection, named accounts, automatic reload, and Native AOT compatibility.</Description>
 		<PackageTags>MailKit;MimeKit;SMTP;POP3;IMAP;Email;Configuration;DependencyInjection;NativeAOT;TLS;OAuth2</PackageTags>
 		<PackageReadmeFile>README.md</PackageReadmeFile>
 		<PackageIcon>tida128.png</PackageIcon>
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
-		<PackageReleaseNotes>Initial public release with SMTP, POP3, and IMAP client factories, named message profiles, configuration reload, and Native AOT support.</PackageReleaseNotes>
+		<PackageReleaseNotes>Fixed sender address resolution when no alias is configured. CreateMessage now uses the account username when it is a valid email address with a domain.</PackageReleaseNotes>
 	</PropertyGroup>
 
 	<PropertyGroup Condition="'$(TargetFramework)' == 'net8.0'">
@@ -51,11 +51,12 @@
 		<PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="$(MicrosoftExtensionsVersion)" />
 		<PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="$(MicrosoftExtensionsVersion)" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="$(MicrosoftExtensionsVersion)" />
-		<PackageReference Include="MailKit" Version="5.0.0" />
+		<PackageReference Include="MailKit" Version="5.1.0" />
 	</ItemGroup>
 
 	<ItemGroup>
 		<None Include="..\README.md" Pack="true" PackagePath="\" />
+		<None Include="..\CHANGELOG.md" Pack="true" PackagePath="\" />
 		<None Include="..\assets\tida128.png" Pack="true" PackagePath="\" />
 	</ItemGroup>
 
