@@ -195,7 +195,6 @@ Later, if your organization decides to use separate email addresses, mailboxes, 
         }
       },
       "Billing": {
-        "Alias": "something@example.com",
         "Username": "billing@example.com",
         "Password": "BILLING_PASSWORD",
         "Smtp": {
