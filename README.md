@@ -188,7 +188,6 @@ Later, if your organization decides to use separate email addresses, mailboxes, 
         "Alias": "info@example.com"
       },
       "Support": {
-        "Alias": "support@example.com",
         "Username": "support@example.com",
         "Password": "SUPPORT_PASSWORD",
         "Smtp": {
@@ -196,7 +195,7 @@ Later, if your organization decides to use separate email addresses, mailboxes, 
         }
       },
       "Billing": {
-        "Alias": "billing@example.com",
+        "Alias": "something@example.com",
         "Username": "billing@example.com",
         "Password": "BILLING_PASSWORD",
         "Smtp": {
